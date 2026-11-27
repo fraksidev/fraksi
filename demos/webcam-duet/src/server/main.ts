@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
+import { duetSocket } from "../shared/paths.ts";
 import { isClientMessage, type ServerMessage } from "../shared/protocol.ts";
 import { AuthoritativeRoom } from "./room.ts";
 import { productionHandler } from "./stage-files.ts";
@@ -22,7 +23,8 @@ const messagesPerSecond = 90;
 const clients = new Map<WebSocket, { alive: boolean; tokens: number; refillAt: number }>();
 
 http.on("upgrade", (request, socket, head) => {
-  const reply = request.url !== "/ws" && (production || request.url !== "/") ? "404 Not Found"
+  const validPath = production ? request.url === duetSocket : request.url === "/ws" || request.url === "/";
+  const reply = !validPath ? "404 Not Found"
     : production && !origins.has(request.headers.origin ?? "") ? "403 Forbidden"
     : clients.size >= maxClients ? "503 Service Unavailable"
     : undefined;

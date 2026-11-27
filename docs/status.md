@@ -118,8 +118,9 @@ npm run test:network
   preservation of the last pose.
 - Client-side local prediction/update and an approximately 30 Hz send cap.
   Camera pixels and raw landmarks are not included in network frames.
-- A Node production entry point serves the built stage and same-origin
-  WebSocket room on one port. Fly deployment configuration and the Cloudflare
+- A Node production entry point serves the stage at `/duet/` and room at
+  `/duet/ws` on one port. The demos host root redirects to the stage until there
+  is a demos index. Fly deployment configuration and the Cloudflare
   DNS procedure are in the demo README. Production includes an origin
   allowlist, connection and message limits, and a heartbeat that releases
   dropped performers. Reconnecting performers return to puppet selection.
@@ -162,7 +163,7 @@ npm install
 npm run dev                 # Vite 5191; WebSocket server 8899
 npm test
 npm run build
-npm start                   # Production HTTP and /ws on 8080 (Node.js 24)
+npm start                   # Production stage at localhost:8080/duet/ (Node.js 24)
 ```
 
 With `npm run dev` or `npm run start:server` running in another terminal:

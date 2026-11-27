@@ -12,7 +12,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/src/server ./src/server
-COPY --from=build /app/src/shared/protocol.ts ./src/shared/protocol.ts
+COPY --from=build /app/src/shared ./src/shared
 COPY --from=build /app/src/control/normalize.ts ./src/control/normalize.ts
 USER node
 EXPOSE 8080

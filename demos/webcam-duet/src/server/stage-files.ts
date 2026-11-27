@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import type { RequestListener } from "node:http";
 import { extname } from "node:path";
+import { duetBase } from "../shared/paths.ts";
 
 const dist = new URL("../../dist/", import.meta.url);
 const types: Record<string, string> = {
@@ -28,15 +29,25 @@ export function productionHandler(): RequestListener {
       response.end(request.method === "HEAD" ? undefined : body);
     };
     if (path === "/health") return reply("ok\n", "text/plain; charset=utf-8", "no-store");
-    if (path === "/") return reply(index, "text/html; charset=utf-8", "no-cache");
+    if (path === "/" || path === duetBase.slice(0, -1)) {
+      const query = request.url?.slice(path.length) ?? "";
+      // The demos index can take over the root later.
+      response.writeHead(path === "/" ? 302 : 308, {
+        Location: `${duetBase}${query}`,
+        "Cache-Control": "no-store"
+      }).end();
+      return;
+    }
+    if (path === duetBase) return reply(index, "text/html; charset=utf-8", "no-cache");
 
-    const type = types[extname(path)];
-    if (!/^\/assets\/[\w.-]+$/.test(path) || !type) {
+    const assetPath = path.startsWith(duetBase) ? path.slice(duetBase.length) : "";
+    const type = types[extname(assetPath)];
+    if (!/^assets\/[\w.-]+$/.test(assetPath) || !type) {
       response.writeHead(404).end();
       return;
     }
     try {
-      const asset = await readFile(new URL(path.slice(1), dist));
+      const asset = await readFile(new URL(assetPath, dist));
       reply(asset, type, "public, max-age=31536000, immutable");
     } catch (error) {
       const missing = (error as NodeJS.ErrnoException).code === "ENOENT";

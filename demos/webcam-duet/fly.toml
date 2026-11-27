@@ -3,7 +3,7 @@ primary_region = "iad"
 
 [env]
   PORT = "8080"
-  WEBCAM_DUET_ORIGINS = "https://fraksi-webcam-duet.fly.dev,https://duet.fraksilabs.com"
+  WEBCAM_DUET_ORIGINS = "https://fraksi-webcam-duet.fly.dev,https://demos.fraksilabs.com"
 
 [http_service]
   internal_port = 8080

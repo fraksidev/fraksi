@@ -67,8 +67,9 @@ npm run test:room # while npm run dev is running
 
 ## Run the production build locally
 
-Production uses Node.js 24. It serves the built stage, `/ws`, and `/health`
-from one port. It listens on port 8080 by default.
+Production uses Node.js 24. It serves the stage at `/duet/`, the room at
+`/duet/ws`, and health at `/health` on port 8080 by default. The root
+temporarily redirects to the duet until there is a demos index.
 
 ```bash
 npm ci
@@ -76,10 +77,10 @@ npm run build
 npm start
 ```
 
-Open `http://localhost:8080`. In a second terminal, on an empty room:
+Open `http://localhost:8080/duet/`. In a second terminal, on an empty room:
 
 ```bash
-WEBCAM_DUET_TEST_WS_URL=ws://127.0.0.1:8080/ws npm run test:room
+WEBCAM_DUET_TEST_WS_URL=ws://127.0.0.1:8080/duet/ws npm run test:room
 ```
 
 Set `PORT` to override the port. `WEBCAM_DUET_ORIGINS` is a comma-separated
@@ -98,7 +99,7 @@ fly apps create fraksi-webcam-duet
 fly deploy --remote-only --ha=false
 fly status
 curl -fsS https://fraksi-webcam-duet.fly.dev/health
-WEBCAM_DUET_TEST_WS_URL=wss://fraksi-webcam-duet.fly.dev/ws npm run test:room
+WEBCAM_DUET_TEST_WS_URL=wss://fraksi-webcam-duet.fly.dev/duet/ws npm run test:room
 ```
 
 Confirm Fly shows exactly one Machine and run the smoke test on an empty room.
@@ -109,16 +110,16 @@ sockets. Deploy between sessions.
 Once the Fly address works, register the public hostname with Fly:
 
 ```bash
-fly certs add duet.fraksilabs.com
-fly certs setup duet.fraksilabs.com
-fly certs check duet.fraksilabs.com
+fly certs add demos.fraksilabs.com
+fly certs setup demos.fraksilabs.com
+fly certs check demos.fraksilabs.com
 ```
 
 In Cloudflare's `fraksilabs.com` DNS zone, add the records Fly prints for
-`duet.fraksilabs.com` as **DNS only**. A subdomain can use the CNAME target Fly
+`demos.fraksilabs.com` as **DNS only**. The subdomain can use the CNAME target Fly
 shows, plus any verification record it requests. Run `fly certs check` again
-after adding the DNS records. Verify `https://duet.fraksilabs.com/health` and
-repeat the room smoke with `wss://duet.fraksilabs.com/ws`. Rehearse from two
+after adding the DNS records. Verify `https://demos.fraksilabs.com/duet/` and
+repeat the room smoke with `wss://demos.fraksilabs.com/duet/ws`. Rehearse from two
 networks with a real webcam solo performer, then two separate performers and
 two viewers. Viewers can join without granting camera access.
 

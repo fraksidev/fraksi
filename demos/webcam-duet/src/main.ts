@@ -16,7 +16,7 @@ let puppetId:PuppetId|undefined, soloMode=false, syntheticMode=false, hands:Trac
 const lastSend:Record<PuppetId,number>={ember:0,tide:0};
 const wsProtocol = location.protocol === "https:" ? "wss:" : "ws:";
 const wsHost = import.meta.env.DEV ? `${location.hostname}:8899` : location.host;
-room.connect(`${wsProtocol}//${wsHost}/ws`);
+room.connect(`${wsProtocol}//${wsHost}${import.meta.env.BASE_URL}ws`);
 renderer.draw();
 const say=(text:string)=>{toast.textContent=text;toast.classList.add("show");setTimeout(()=>toast.classList.remove("show"),1800)};
 room.addEventListener("status", () => {
