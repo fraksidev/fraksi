@@ -1,37 +1,92 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import WebSocket from "ws";
 
-const connect = () => new Promise((resolve, reject) => {
-  const ws = new WebSocket("ws://127.0.0.1:8899");
-  const session = { ws, clientId: "", scene: null, messages: [] };
-  ws.once("error", reject);
-  ws.on("message", (data) => {
-    const m = JSON.parse(data.toString());
-    session.messages.push(m);
-    if (m.type === "session.welcome" && !session.clientId) { session.clientId=m.clientId;session.scene=m.scene;resolve(session); }
-  });
-});
-const waitFor = (session, predicate, label) => new Promise((resolve, reject) => {
-  const deadline=Date.now()+2500;
-  const check=()=>{const found=session.messages.find(predicate);if(found)return resolve(found);if(Date.now()>=deadline)return reject(new Error(`Timed out: ${label}`));setTimeout(check,10);};check();
-});
-const send = (session, value) => session.ws.send(JSON.stringify(value));
+const url = new URL(process.env.WEBCAM_DUET_TEST_WS_URL ?? "ws://127.0.0.1:8899");
+const origin = url.origin.replace(/^ws/, "http");
+const sessions = [];
 
-const [one,two,viewer]=await Promise.all([connect(),connect(),connect()]);
-send(one,{type:"puppet.claim",puppetId:"ember"});
-await waitFor(one,m=>m.type==="puppet.claimed"&&m.puppetId==="ember","performer 1 claim");
-send(two,{type:"puppet.claim",puppetId:"tide"});
-await waitFor(two,m=>m.type==="puppet.claimed"&&m.puppetId==="tide","performer 2 claim");
-send(viewer,{type:"puppet.claim",puppetId:"ember"});
-await waitFor(viewer,m=>m.type==="claim.rejected","viewer cannot take an owned puppet");
-const pose={performerId:one.clientId,puppetId:"ember",timestamp:Date.now(),body:{x:.77,y:.44,rotation:.2,depth:.7},handles:{leftArm:{x:.55,y:.42},rightArm:{x:.81,y:.38}},gestures:{}};
-send(one,{type:"control.frame",frame:pose});
-const threeSessionScene=await waitFor(viewer,m=>m.type==="scene.snapshot"&&m.scene.puppets.ember.frame.body.x===.77,"viewer receives pose");
-if(threeSessionScene.scene.audience!==3)throw new Error(`Expected three sessions, received ${threeSessionScene.scene.audience}`);
-send(one,{type:"scene.leave"});
-await waitFor(viewer,m=>m.type==="scene.snapshot"&&m.scene.puppets.ember.ownerId===null,"disconnect releases ownership");
-send(viewer,{type:"puppet.claim",puppetId:"ember"});
-await waitFor(viewer,m=>m.type==="puppet.claimed","viewer can take released puppet");
-const handoff=await waitFor(viewer,m=>m.type==="scene.snapshot"&&m.scene.puppets.ember.ownerId===viewer.clientId,"handoff snapshot");
-if(handoff.scene.puppets.ember.frame.body.x!==.77)throw new Error("Puppet jumped during ownership handoff");
-[one,two,viewer].forEach(s=>s.ws.close());
-console.log("Three-session room smoke test passed: two performers, viewer, propagation, release, stable handoff.");
+async function waitFor(session, predicate, label) {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    const match = session.messages.find(predicate);
+    if (match) return match;
+    if (session.error) throw session.error;
+    await delay(15);
+  }
+  throw new Error(`Timed out: ${label}`);
+}
+
+async function connect() {
+  const ws = new WebSocket(url, { origin, handshakeTimeout: 5_000 });
+  const session = { ws, clientId: "", messages: [] };
+  sessions.push(session);
+  ws.on("error", error => { session.error = error; });
+  ws.on("message", data => session.messages.push(JSON.parse(data.toString())));
+  const welcome = await waitFor(session, m => m.type === "session.welcome", "session welcome");
+  session.clientId = welcome.clientId;
+  return session;
+}
+
+const send = (session, message) => session.ws.send(JSON.stringify(message));
+function scene(session, predicate, label) {
+  return waitFor(session, m => m.type === "scene.snapshot" && predicate(m.scene), label);
+}
+function control(session, puppetId, x) {
+  send(session, {
+    type: "control.frame",
+    frame: {
+      performerId: session.clientId, puppetId, timestamp: performance.now(),
+      body: { x, y: .44, rotation: .2, depth: .7 },
+      handles: { leftArm: { x: .55, y: .42 }, rightArm: { x: .81, y: .38 } },
+      gestures: {}
+    }
+  });
+}
+
+try {
+  const [one, two, viewer, otherViewer] = await Promise.all([connect(), connect(), connect(), connect()]);
+  await scene(viewer, s => s.audience === 4, "all four sessions");
+  send(one, { type: "puppets.claim-solo" });
+  await waitFor(one, m => m.type === "solo.claimed", "solo claim");
+  control(one, "ember", .61);
+  control(one, "tide", .41);
+  await scene(viewer, s => s.puppets.ember.frame.body.x === .61 &&
+    s.puppets.tide.frame.body.x === .41, "viewer sees both solo puppets");
+  send(one, { type: "scene.leave" });
+  await scene(viewer, s => s.audience === 4 && s.puppets.ember.ownerId === null &&
+    s.puppets.tide.ownerId === null && s.puppets.ember.frame.body.x === .61, "solo release retains poses and audience");
+
+  send(one, { type: "puppet.claim", puppetId: "ember" });
+  await waitFor(one, m => m.type === "puppet.claimed" && m.puppetId === "ember", "performer 1 claim");
+  send(two, { type: "puppet.claim", puppetId: "tide" });
+  await waitFor(two, m => m.type === "puppet.claimed" && m.puppetId === "tide", "performer 2 claim");
+  send(viewer, { type: "puppet.claim", puppetId: "ember" });
+  await waitFor(viewer, m => m.type === "claim.rejected", "occupied puppet claim rejected");
+  control(one, "ember", .77);
+  control(two, "tide", .52);
+  for (const session of [viewer, otherViewer]) {
+    await scene(session, s => s.puppets.ember.frame.body.x === .77 &&
+      s.puppets.tide.frame.body.x === .52, "both viewers receive both poses");
+  }
+
+  const late = await connect();
+  const welcome = late.messages.find(m => m.type === "session.welcome");
+  assert.equal(welcome.scene.puppets.ember.frame.body.x, .77);
+  assert.equal(welcome.scene.puppets.tide.frame.body.x, .52);
+  one.ws.terminate();
+  await scene(viewer, s => s.puppets.ember.ownerId === null && s.puppets.tide.ownerId === two.clientId &&
+    s.puppets.ember.frame.body.x === .77, "disconnect releases only its puppet");
+  send(viewer, { type: "puppet.claim", puppetId: "ember" });
+  await scene(otherViewer, s => s.puppets.ember.ownerId === viewer.clientId &&
+    s.puppets.ember.frame.body.x === .77, "handoff retains pose");
+  console.log("Room smoke passed: solo, duet, two viewers, late join, disconnect, and handoff.");
+} finally {
+  await Promise.all(sessions.map(({ ws }) => {
+    if (ws.readyState === WebSocket.CLOSED) return;
+    const closed = once(ws, "close").catch(() => {});
+    ws.terminate();
+    return closed;
+  }));
+}

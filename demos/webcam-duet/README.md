@@ -65,5 +65,65 @@ npm run build
 npm run test:room # while npm run dev is running
 ```
 
+## Run the production build locally
+
+Production uses Node.js 24. It serves the built stage, `/ws`, and `/health`
+from one port. It listens on port 8080 by default.
+
+```bash
+npm ci
+npm run build
+npm start
+```
+
+Open `http://localhost:8080`. In a second terminal, on an empty room:
+
+```bash
+WEBCAM_DUET_TEST_WS_URL=ws://127.0.0.1:8080/ws npm run test:room
+```
+
+Set `PORT` to override the port. `WEBCAM_DUET_ORIGINS` is a comma-separated
+allowlist of page origins for production WebSocket upgrades. It defaults to
+localhost and 127.0.0.1 on the chosen port.
+
+## Deploy to Fly.io and Cloudflare
+
+From `demos/webcam-duet`, sign in to the intended Fly organization and create
+the app once. The name must match `fly.toml`; if you change it, also update the
+allowed `.fly.dev` origin.
+
+```bash
+fly auth login
+fly apps create fraksi-webcam-duet
+fly deploy --remote-only --ha=false
+fly status
+curl -fsS https://fraksi-webcam-duet.fly.dev/health
+WEBCAM_DUET_TEST_WS_URL=wss://fraksi-webcam-duet.fly.dev/ws npm run test:room
+```
+
+Confirm Fly shows exactly one Machine and run the smoke test on an empty room.
+Every Machine would have its own copy of the in-memory room. The Fly config
+disables autostop. Restarting or deploying resets the room and closes existing
+sockets. Deploy between sessions.
+
+Once the Fly address works, register the public hostname with Fly:
+
+```bash
+fly certs add duet.fraksilabs.com
+fly certs setup duet.fraksilabs.com
+fly certs check duet.fraksilabs.com
+```
+
+In Cloudflare's `fraksilabs.com` DNS zone, add the records Fly prints for
+`duet.fraksilabs.com` as **DNS only**. A subdomain can use the CNAME target Fly
+shows, plus any verification record it requests. Run `fly certs check` again
+after adding the DNS records. Verify `https://duet.fraksilabs.com/health` and
+repeat the room smoke with `wss://duet.fraksilabs.com/ws`. Rehearse from two
+networks with a real webcam solo performer, then two separate performers and
+two viewers. Viewers can join without granting camera access.
+
+Puppet claims are first come, first served. The room caps connections and
+message traffic. There are no accounts or reserved performer slots.
+
 Temporary silhouette policy and replacement notes are in `assets/README.md`.
 The implementation/reuse boundary is documented in `PLAN.md`.

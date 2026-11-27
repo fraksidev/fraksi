@@ -8,6 +8,7 @@
     "dev:client": "vite --host 0.0.0.0 --port 5191",
     "dev:server": "tsx watch src/server/main.ts",
     "start:server": "tsx src/server/main.ts",
+    "start": "node src/server/main.ts --production",
     "build": "tsc && vite build",
     "test": "vitest run",
     "test:room": "node scripts/three-session-smoke.mjs",

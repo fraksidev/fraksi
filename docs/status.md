@@ -118,6 +118,18 @@ npm run test:network
   preservation of the last pose.
 - Client-side local prediction/update and an approximately 30 Hz send cap.
   Camera pixels and raw landmarks are not included in network frames.
+- A Node production entry point serves the built stage and same-origin
+  WebSocket room on one port. Fly deployment configuration and the Cloudflare
+  DNS procedure are in the demo README. Production includes an origin
+  allowlist, connection and message limits, and a heartbeat that releases
+  dropped performers. Reconnecting performers return to puppet selection.
+
+### Deployment verification
+
+- All 13 unit tests and the production build passed. The room smoke passed
+  against both `npm run dev` and `npm start`, covering solo control, two
+  performers and two viewers, late joins, disconnect, and pose handoff.
+- A public rehearsal with physical webcams remains to be exercised.
 
 ### Implemented in code but not exercised in this inspection
 
@@ -131,7 +143,7 @@ npm run test:network
 ### Known limitations
 
 - One in-memory room with two hard-coded puppets and temporary programmatic
-  artwork; no persistence, authentication, TLS/WSS deployment, named rooms,
+  artwork; no persistence, authentication, named rooms,
   reconnect identity, protocol versioning, or recording/export.
 - Despite the README heading “Camera and recording,” the code only hides UI for
   a clean view; it does not record a performance.
@@ -150,6 +162,7 @@ npm install
 npm run dev                 # Vite 5191; WebSocket server 8899
 npm test
 npm run build
+npm start                   # Production HTTP and /ws on 8080 (Node.js 24)
 ```
 
 With `npm run dev` or `npm run start:server` running in another terminal:

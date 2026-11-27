@@ -14,9 +14,21 @@ const stage=app.querySelector<HTMLElement>(".stage")!, canvas=app.querySelector<
 const room=new RoomClient(), renderer=new StageRenderer(canvas,audienceCanvas), tracker=new HandTracker(), mappers:Record<PuppetId,HandMapper>={ember:new HandMapper(),tide:new HandMapper()}, synthetic=new SyntheticInput();
 let puppetId:PuppetId|undefined, soloMode=false, syntheticMode=false, hands:TrackedHand[]=[], camera=false, reverse=false, independentArms=false;
 const lastSend:Record<PuppetId,number>={ember:0,tide:0};
-const wsUrl=`ws://${location.hostname || "127.0.0.1"}:8899`; room.connect(wsUrl); renderer.draw();
+const wsProtocol = location.protocol === "https:" ? "wss:" : "ws:";
+const wsHost = import.meta.env.DEV ? `${location.hostname}:8899` : location.host;
+room.connect(`${wsProtocol}//${wsHost}/ws`);
+renderer.draw();
 const say=(text:string)=>{toast.textContent=text;toast.classList.add("show");setTimeout(()=>toast.classList.remove("show"),1800)};
-room.addEventListener("status",()=>{status.classList.toggle("online",room.connected);status.querySelector("span")!.textContent=room.connected?"Connected · viewer":"Reconnecting…"});
+room.addEventListener("status", () => {
+  status.classList.toggle("online", room.connected);
+  status.querySelector("span")!.textContent = room.connected ? "Connected · viewer" : "Reconnecting…";
+  if (!room.connected && (puppetId || soloMode)) {
+    puppetId = undefined;
+    soloMode = false;
+    join.classList.remove("hidden");
+    say("Connection lost. Choose a puppet again once reconnected.");
+  }
+});
 room.addEventListener("message",(event)=>{const m=(event as CustomEvent<ServerMessage>).detail;if(m.type==="session.welcome"||m.type==="scene.snapshot"){renderer.update(m.scene);for(const id of ["ember","tide"] as PuppetId[]){const b=join.querySelector<HTMLButtonElement>(`[data-id=${id}]`)!;const owner=m.scene.puppets[id].ownerId;b.disabled=!!owner&&owner!==room.clientId;b.querySelector("span")!.textContent=owner?"Currently performing":"Available";}join.querySelector<HTMLButtonElement>("[data-action=solo]")!.disabled=Boolean(m.scene.puppets.ember.ownerId||m.scene.puppets.tide.ownerId);status.querySelector("span")!.textContent=`${room.connected?"Connected":"Offline"} · ${soloMode?"solo":puppetId??"viewer"} · ${m.scene.audience} here`;}if(m.type==="puppet.claimed"){puppetId=m.puppetId;soloMode=false;join.classList.add("hidden");say(`You are performing ${m.puppetId}.`);}if(m.type==="solo.claimed"){soloMode=true;puppetId=undefined;join.classList.add("hidden");say("Solo mode: left hand Ember, right hand Tide.");}if(m.type==="claim.rejected")say(m.reason);});
 join.querySelectorAll<HTMLButtonElement>(".choice").forEach((b)=>b.onclick=()=>room.claim(b.dataset.id as PuppetId));
 app.querySelector<HTMLButtonElement>("[data-action=viewer]")!.onclick=()=>join.classList.add("hidden");
