@@ -1,5 +1,5 @@
-import { normalizeFrame, restFrame } from "../control/normalize";
-import { PUPPET_IDS, type ControlFrame, type PuppetId, type RoomSnapshot } from "../shared/protocol";
+import { normalizeFrame, restFrame } from "../control/normalize.ts";
+import { PUPPET_IDS, type ControlFrame, type PuppetId, type RoomSnapshot } from "../shared/protocol.ts";
 
 export class AuthoritativeRoom {
   private revision = 0;
@@ -23,9 +23,20 @@ export class AuthoritativeRoom {
     const frame = normalizeFrame(input); this.frames.set(frame.puppetId, frame); this.timestamps.set(frame.puppetId, frame.timestamp); this.revision++; return true;
   }
   leave(clientId: string) {
-    this.audience.delete(clientId); const puppetIds = PUPPET_IDS.filter(id=>this.owners.get(id)===clientId);
-    if (!puppetIds.length) { this.revision++; return false; }
-    puppetIds.forEach(id=>{this.owners.delete(id);this.timestamps.delete(id)}); this.revision++; return true;
+    const present = this.audience.delete(clientId);
+    const released = this.release(clientId);
+    if (present && !released) this.revision++;
+    return released;
+  }
+  release(clientId: string) {
+    const puppetIds = PUPPET_IDS.filter(id => this.owners.get(id) === clientId);
+    if (!puppetIds.length) return false;
+    for (const id of puppetIds) {
+      this.owners.delete(id);
+      this.timestamps.delete(id);
+    }
+    this.revision++;
+    return true;
   }
   snapshot(): RoomSnapshot {
     const puppet = (id: PuppetId) => ({ id, ownerId: this.owners.get(id) ?? null, frame: this.frames.get(id)! });

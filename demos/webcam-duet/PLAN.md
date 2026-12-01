@@ -18,7 +18,8 @@
   rendering into modules. Use MediaPipe Tasks Vision only inside tracking.
 - Add data-driven temporary silhouette manifests, two-bone IK with secondary
   motion, interpolation, selection/viewer UI, camera/settings controls, reveal
-  overlays, fullscreen, and keyboard synthetic input.
+  overlays and fullscreen. The experimental keyboard performer mode was
+  removed after inconsistent arm and body response in testing.
 - Add unit tests for authoritative claiming/releasing and control-frame
   normalization, plus a three-session browser verification.
 

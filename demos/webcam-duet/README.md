@@ -32,30 +32,48 @@ solo mode releases both puppets together.
 
 Select a puppet, choose **Start camera**, hold one hand in frame, and press
 **Recalibrate** at a comfortable neutral depth. The palm moves and leans the
-body; thumb and index control the arms. Reverse the assignment in settings.
-The preview is optional and never appears behind the stage.
+body; pinching and spreading your thumb and index finger controls the arms.
+**Preview** cycles through **camera**, **hands**, and **off**. Hands shows
+only the mirrored landmark dots and connecting lines. Both previews stay
+local. The panel is 300 px wide on desktop and up to 220 px on phones.
 
-**Arms: aperture** is the default pinch-above-head and full-spread controller.
-The experimental **Arms: independent** mapping remains available from the same
-toggle for comparison.
+Use the pop-out icon in the top-right corner of the camera or hands preview
+to open it in a resizable window. Drag it beside the stage or onto another
+monitor. Use **Dock preview** in the pop-out or close it to restore the inline
+preview. Keep the stage tab visible during performance. The pop-out shares the
+camera stream and existing hand tracking, and displays only one preview at a time.
 
 Either anatomical hand can operate either puppet. Palm lean is calibrated in
 mirrored screen space, so left/right movement does not change with handedness
 or with the puppet's facing direction.
+
+The puppets start facing each other. Flick your pinky up toward the fingers to
+switch that head's facing. Ember looks left when turned out and Tide looks
+right. The head stays turned when the pinky lowers or leaves the frame. Briefly
+relax the pinky in view, then flick it again to switch back.
 
 Adaptive static friction holds very small position, lean, depth, and finger-
 aperture fluctuations at rest. The friction radius collapses during deliberate
 movement, preserving quick bounces and turns without adding smoothing delay.
 
 - `R`: toggle the reveal overlay and performer identities
-- `U`: remove/restore all recording UI in one key
-- **Show rods**, **Fullscreen**, and **Preview** are independent toggles
-- **Audience view** mirrors the completed stage into a silhouette-treated
-  front-of-screen preview in the same animation frame; it does not run another
-  tracking or network pass.
+- **Hide UI** clears the stage controls. Use **Show UI** in the lower-right
+  corner or press `U` to toggle the controls back.
+- **Rods: front/back** moves all control rods to the chosen side of the cast.
+  **Fullscreen** and **Preview** are independent toggles.
+- **Audience view** opens a small front-of-screen monitor. It shows the same
+  mirrored opening that viewers see. Use its top-right pop-out icon to move the
+  monitor to a resizable window. Use **Dock audience** or close it to restore the
+  inline monitor. The **Stage Left** and **Stage Right** guides appear only
+  backstage. An arm or head can peek through the opening before the rest of
+  the puppet enters.
+- **Tracking loss** defaults to **Return home**. Choose **Hold pose** before
+  parking a puppet in a wing. The last control target stays in place and arm
+  springs may finish settling. Bring your hand back near where it left to
+  avoid a jump when direct tracking resumes. In solo mode, each hand can
+  disappear independently.
 
-Choose **Test with keyboard** to avoid camera permission. Arrow keys move the
-body, Q/E lean, and W/A/S/D exercise the arms.
+Performers use a webcam. Viewers can enter without giving camera permission.
 
 ## Verification
 
@@ -64,6 +82,67 @@ npm test
 npm run build
 npm run test:room # while npm run dev is running
 ```
+
+## Run the production build locally
+
+Production uses Node.js 24. It serves the stage at `/duet/`, the room at
+`/duet/ws`, and health at `/health` on port 8080 by default. The root
+temporarily redirects to the duet until there is a demos index.
+
+```bash
+npm ci
+npm run build
+npm start
+```
+
+Open `http://localhost:8080/duet/`. In a second terminal, on an empty room:
+
+```bash
+WEBCAM_DUET_TEST_WS_URL=ws://127.0.0.1:8080/duet/ws npm run test:room
+```
+
+Set `PORT` to override the port. `WEBCAM_DUET_ORIGINS` is a comma-separated
+allowlist of page origins for production WebSocket upgrades. It defaults to
+localhost and 127.0.0.1 on the chosen port.
+
+## Deploy to Fly.io and Cloudflare
+
+From `demos/webcam-duet`, sign in to the intended Fly organization and create
+the app once. The name must match `fly.toml`; if you change it, also update the
+allowed `.fly.dev` origin.
+
+```bash
+fly auth login
+fly apps create fraksi-webcam-duet
+fly deploy --remote-only --ha=false
+fly status
+curl -fsS https://fraksi-webcam-duet.fly.dev/health
+WEBCAM_DUET_TEST_WS_URL=wss://fraksi-webcam-duet.fly.dev/duet/ws npm run test:room
+```
+
+Confirm Fly shows exactly one Machine and run the smoke test on an empty room.
+Every Machine would have its own copy of the in-memory room. The Fly config
+disables autostop. Restarting or deploying resets the room and closes existing
+sockets. Deploy between sessions.
+
+Once the Fly address works, register the public hostname with Fly:
+
+```bash
+fly certs add demos.fraksilabs.com
+fly certs setup demos.fraksilabs.com
+fly certs check demos.fraksilabs.com
+```
+
+In Cloudflare's `fraksilabs.com` DNS zone, add the records Fly prints for
+`demos.fraksilabs.com` as **DNS only**. The subdomain can use the CNAME target Fly
+shows, plus any verification record it requests. Run `fly certs check` again
+after adding the DNS records. Verify `https://demos.fraksilabs.com/duet/` and
+repeat the room smoke with `wss://demos.fraksilabs.com/duet/ws`. Rehearse from two
+networks with a real webcam solo performer, then two separate performers and
+two viewers. Viewers can join without granting camera access.
+
+Puppet claims are first come, first served. The room caps connections and
+message traffic. There are no accounts or reserved performer slots.
 
 Temporary silhouette policy and replacement notes are in `assets/README.md`.
 The implementation/reuse boundary is documented in `PLAN.md`.

@@ -3,10 +3,12 @@ import type { ControlFrame, PuppetId, Point } from "../shared/protocol";
 import { normalizeFrame } from "./normalize";
 import { OneEuro } from "./oneEuro";
 import { StaticFriction1D, StaticFriction2D } from "./staticFriction";
+import { PinkyHeadTurn } from "./pinkyLift";
 
 const dist = (a: NormalizedLandmark, b: NormalizedLandmark) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 export type ArmControlMode = "independent" | "aperture";
+export type TrackingLossMode = "return-home" | "hold-pose";
 export function armPoseFromAperture(aperture: number): [Point, Point] {
   const open = clamp01((aperture - .12) / 1.28);
   const eased = open * open * (3 - 2 * open);
@@ -27,6 +29,8 @@ export function independentArmPose(thumb: Point,index: Point,reversed=false): [P
 }
 export class HandMapper {
   private baseline = .18; private rollBaseline?: number; private lastSeen = 0; private last?: ControlFrame;
+  private lastLossFrame?: ControlFrame;
+  private readonly headTurn = new PinkyHeadTurn();
   private filters = [new OneEuro(9,.35,2),new OneEuro(9,.35,2),new OneEuro(1.5,.05),new OneEuro(5,.18),new OneEuro(5,.18),new OneEuro(5,.18),new OneEuro(5,.18)];
   private rotationFilter = new OneEuro(5.5, .16, 1.5);
   private positionFriction=new StaticFriction2D(.0045,18);
@@ -36,7 +40,24 @@ export class HandMapper {
   constructor(private reversed = false,private armMode:ArmControlMode="aperture") {}
   setReversed(value: boolean) { this.reversed = value; }
   setArmMode(value:ArmControlMode){this.armMode=value;this.filters.slice(3).forEach(filter=>filter.reset());}
-  recalibrate(landmarks?: NormalizedLandmark[]) { if (landmarks) { this.baseline = Math.max(.04, dist(landmarks[5], landmarks[17])); this.rollBaseline = this.rawRoll(landmarks); } this.filters.forEach((f) => f.reset()); this.rotationFilter.reset();this.positionFriction.reset();this.rotationFriction.reset();this.depthFriction.reset();this.apertureFriction.reset(); }
+  beginPerformance(turned: boolean) {
+    this.headTurn.seed(turned);
+    this.last = undefined;
+    this.lastLossFrame = undefined;
+  }
+  recalibrate(landmarks?: NormalizedLandmark[]) {
+    if (landmarks) {
+      this.baseline = Math.max(.04, dist(landmarks[5], landmarks[17]));
+      this.rollBaseline = this.rawRoll(landmarks);
+    }
+    this.filters.forEach(f => f.reset());
+    this.rotationFilter.reset();
+    this.positionFriction.reset();
+    this.rotationFriction.reset();
+    this.depthFriction.reset();
+    this.apertureFriction.reset();
+    this.headTurn.interrupt();
+  }
   map(landmarks: NormalizedLandmark[], performerId: string, puppetId: PuppetId, now: number): ControlFrame {
     const palm = { x: (landmarks[0].x + landmarks[5].x + landmarks[9].x + landmarks[17].x) / 4, y: (landmarks[0].y + landmarks[5].y + landmarks[9].y + landmarks[17].y) / 4 };
     const body = { x: 1 - palm.x, y: palm.y };
@@ -56,7 +77,9 @@ export class HandMapper {
     const stablePosition=this.positionFriction.filter({x:f[0],y:f[1]},now);
     const [leftArm, rightArm] = [{ x: f[3], y: f[4] }, { x: f[5], y: f[6] }];
     this.lastSeen = now;
-    this.last = normalizeFrame({ performerId, puppetId, timestamp: now, body: { x: stablePosition.x, y: stablePosition.y, rotation: this.rotationFriction.filter(this.rotationFilter.filter(roll, now),now), depth: this.depthFriction.filter((f[2] - .65) / .8,now) }, handles: { leftArm, rightArm }, gestures: {} });
+    this.lastLossFrame = undefined;
+    const headTurned = this.headTurn.update(landmarks, now);
+    this.last = normalizeFrame({ performerId, puppetId, timestamp: now, body: { x: stablePosition.x, y: stablePosition.y, rotation: this.rotationFriction.filter(this.rotationFilter.filter(roll, now),now), depth: this.depthFriction.filter((f[2] - .65) / .8,now) }, handles: { leftArm, rightArm }, gestures: { headTurned } });
     return this.last;
   }
   private rawRoll(landmarks: NormalizedLandmark[]) {
@@ -64,11 +87,30 @@ export class HandMapper {
     return screenPalmRoll(wrist,middle);
   }
   private angleDelta(a: number, b: number) { return Math.atan2(Math.sin(a-b),Math.cos(a-b)); }
-  duringLoss(now: number): ControlFrame | null {
-    if (!this.last) return null; const elapsed = now - this.lastSeen;
-    if (elapsed < 320) return { ...this.last, timestamp: now };
+  duringLoss(now: number, mode: TrackingLossMode = "return-home"): ControlFrame | null {
+    this.headTurn.interrupt();
+    if (!this.last) return null;
+    if (mode === "hold-pose") return this.lastLossFrame ?? this.last;
+    const elapsed = now - this.lastSeen;
+    if (elapsed < 320) {
+      this.lastLossFrame = { ...this.last, timestamp: now };
+      return this.lastLossFrame;
+    }
     if (elapsed > 1400) return null;
-    const t = (elapsed - 320) / 1080, ease = t * t * (3 - 2 * t), x = this.last.puppetId === "ember" ? .34 : .66;
-    return normalizeFrame({ ...this.last, timestamp: now, body: { x: this.last.body.x + (x - this.last.body.x) * ease, y: this.last.body.y + (.58 - this.last.body.y) * ease, rotation: this.last.body.rotation * (1 - ease), depth: this.last.body.depth + (.48 - this.last.body.depth) * ease } });
+    const t = (elapsed - 320) / 1080;
+    const ease = t * t * (3 - 2 * t);
+    const { x, y, rotation, depth } = this.last.body;
+    const homeX = this.last.puppetId === "ember" ? .34 : .66;
+    this.lastLossFrame = normalizeFrame({
+      ...this.last,
+      timestamp: now,
+      body: {
+        x: x + (homeX - x) * ease,
+        y: y + (.58 - y) * ease,
+        rotation: rotation * (1 - ease),
+        depth: depth + (.48 - depth) * ease
+      }
+    });
+    return this.lastLossFrame;
   }
 }
