@@ -38,6 +38,10 @@ export class AuthoritativeRoom {
     this.revision++;
     return true;
   }
+  duetPerformers(): [string, string] | undefined {
+    const ember = this.owners.get("ember"), tide = this.owners.get("tide");
+    return ember && tide && ember !== tide ? [ember, tide] : undefined;
+  }
   snapshot(): RoomSnapshot {
     const puppet = (id: PuppetId) => ({ id, ownerId: this.owners.get(id) ?? null, frame: this.frames.get(id)! });
     return { revision: this.revision, audience: this.audience.size, puppets: { ember: puppet("ember"), tide: puppet("tide") } };

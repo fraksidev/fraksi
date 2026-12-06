@@ -1,12 +1,14 @@
 import "./style.css";
 import { RoomClient } from "./network/client";
+import { PartnerPreview, type PartnerPreviewState } from "./network/partnerPreview";
 import { HandTracker, type TrackedHand } from "./tracking/handTracker";
 import { HandMapper, type TrackingLossMode } from "./control/handMapper";
 import { StageRenderer, type StageView } from "./render/stage";
 import { audienceOpening } from "./render/stageLayout";
 import { HandPreview } from "./render/handPreview";
 import { PreviewWindow } from "./render/previewWindow";
-import { PUPPET_IDS, type PuppetId, type ServerMessage } from "./shared/protocol";
+import { PartnerPreviewSource } from "./render/partnerPreviewSource";
+import { PUPPET_IDS, type PreviewMode, type PuppetId, type ServerMessage } from "./shared/protocol";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const popoutIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -30,6 +32,11 @@ app.innerHTML = `
       <canvas aria-label="Mirrored hand tracking preview"></canvas>
       <button type="button" class="preview-popout" data-action="popout" aria-label="Pop out camera or hand preview" title="Pop out camera or hand preview">${popoutIcon}</button>
     </div>
+    <div class="partner-preview" data-performer hidden>
+      <video autoplay muted playsinline aria-label="Your partner's silent preview" hidden></video>
+      <span class="partner-label">Partner</span>
+      <p class="partner-status" role="status"></p>
+    </div>
     <div class="controls" id="stage-controls">
       <button data-performer data-action="camera">Start camera</button>
       <button data-performer data-action="calibrate">Recalibrate</button>
@@ -38,6 +45,7 @@ app.innerHTML = `
       <button data-performer data-action="audience">Audience view</button>
       <button data-performer data-action="reveal">Reveal</button>
       <button data-performer data-action="preview">Preview: camera</button>
+      <button data-performer data-action="share-preview" aria-pressed="false" hidden>Share preview</button>
       <button data-action="fullscreen">Fullscreen</button>
       <button data-action="hide" aria-controls="stage-controls" title="Hide UI (U)">Hide UI</button>
       <button data-action="leave">Leave</button>
@@ -74,12 +82,19 @@ const popoutButton = app.querySelector<HTMLButtonElement>("[data-action=popout]"
 const handPreview = new HandPreview(preview.querySelector<HTMLCanvasElement>("canvas")!);
 const previewWindow = new PreviewWindow(updatePreview);
 const room=new RoomClient(), renderer=new StageRenderer(canvas,screenLight), tracker=new HandTracker(), mappers:Record<PuppetId,HandMapper>={ember:new HandMapper(),tide:new HandMapper()};
+const shareButton = app.querySelector<HTMLButtonElement>("[data-action=share-preview]")!;
+const partnerPanel = app.querySelector<HTMLElement>(".partner-preview")!;
+const partnerVideo = partnerPanel.querySelector("video")!;
+const partnerLabel = partnerPanel.querySelector<HTMLElement>(".partner-label")!;
+const partnerStatus = partnerPanel.querySelector<HTMLElement>(".partner-status")!;
+const previewSource = new PartnerPreviewSource();
+const partnerPreview = new PartnerPreview(previewSource, message => room.send(message), updatePartnerPanel);
+let partnerPreviews = false;
 const hideUi = app.querySelector<HTMLButtonElement>("[data-action=hide]")!;
 const showUi = app.querySelector<HTMLButtonElement>("[data-action=show]")!;
 const leave = app.querySelector<HTMLButtonElement>("[data-action=leave]")!;
 let puppetId:PuppetId|undefined, soloMode=false, hands:TrackedHand[]=[], camera=false;
 let trackingLoss: TrackingLossMode = "return-home";
-type PreviewMode = "camera" | "hands" | "off";
 let previewMode: PreviewMode = "camera";
 let audienceVisible = false;
 const lastSend:Record<PuppetId,number>={ember:0,tide:0};
@@ -92,6 +107,7 @@ const say=(text:string)=>{toast.textContent=text;toast.classList.add("show");set
 room.addEventListener("status", () => {
   status.classList.toggle("online", room.connected);
   status.querySelector("span")!.textContent = room.connected ? "Connected · viewer" : "Reconnecting…";
+  if (!room.connected) partnerPreview.close();
   if (!room.connected && (puppetId || soloMode)) {
     dockPreviews();
     puppetId = undefined;
@@ -111,7 +127,10 @@ function dockPreviews() {
 }
 
 function setView(view: StageView) {
-  if (view === "audience") dockPreviews();
+  if (view === "audience") {
+    partnerPreview.close();
+    dockPreviews();
+  }
   renderer.view = view;
   stage.dataset.view = view;
   canvas.setAttribute("aria-label", view === "audience" ? "Audience shadow screen" : "Backstage shadow-puppet stage");
@@ -123,6 +142,8 @@ room.addEventListener("message", event => {
   switch (message.type) {
     case "session.welcome":
     case "scene.snapshot":
+      if (message.type === "session.welcome") partnerPreviews = message.partnerPreviews === true;
+      updatePartnerAvailability();
       renderer.update(message.scene);
       for (const id of PUPPET_IDS) {
         const button = join.querySelector<HTMLButtonElement>(`[data-id=${id}]`)!;
@@ -139,6 +160,7 @@ room.addEventListener("message", event => {
       puppetId = message.puppetId;
       soloMode = false;
       beginPerformance(puppetId);
+      updatePartnerAvailability();
       setView("backstage");
       join.classList.add("hidden");
       say(`You are performing ${puppetId}.`);
@@ -146,6 +168,7 @@ room.addEventListener("message", event => {
     case "solo.claimed":
       soloMode = true;
       puppetId = undefined;
+      updatePartnerAvailability();
       for (const id of PUPPET_IDS) beginPerformance(id);
       setView("backstage");
       join.classList.add("hidden");
@@ -154,8 +177,37 @@ room.addEventListener("message", event => {
     case "claim.rejected":
       say(message.reason);
       break;
+    case "preview.paired":
+    case "preview.ended":
+    case "preview.signal":
+      partnerPreview.receive(message);
+      break;
   }
 });
+
+function updatePartnerAvailability() {
+  const scene = room.scene;
+  const allowed = partnerPreviews && !soloMode && puppetId && scene?.puppets[puppetId].ownerId === room.clientId;
+  const other = puppetId === "ember" ? "tide" : "ember";
+  partnerPreview.setPartner(allowed ? scene?.puppets[other].ownerId ?? undefined : undefined);
+}
+
+function updatePartnerPanel(state: PartnerPreviewState) {
+  shareButton.hidden = !state.available;
+  shareButton.setAttribute("aria-pressed", String(state.enabled));
+  shareButton.textContent = state.enabled ? "Stop sharing" : "Share preview";
+  const stream = state.stream ?? null;
+  if (partnerVideo.srcObject !== stream) {
+    partnerVideo.srcObject = stream;
+    if (stream) void partnerVideo.play().catch(() => {});
+  }
+  partnerPanel.hidden = !state.enabled && !state.problem;
+  partnerVideo.hidden = !stream;
+  partnerLabel.textContent = state.mode === "off" ? "Partner" : `Partner · ${state.mode}`;
+  partnerStatus.textContent = stream ? "" : state.message;
+  partnerStatus.hidden = !!stream;
+}
+shareButton.onclick = () => partnerPreview.toggle();
 join.querySelectorAll<HTMLButtonElement>(".choice").forEach((b)=>b.onclick=()=>room.claim(b.dataset.id as PuppetId));
 app.querySelector<HTMLButtonElement>("[data-action=viewer]")!.onclick = () => {
   setView("audience");
@@ -198,6 +250,7 @@ function updatePreview() {
   preview.classList.toggle("hidden", !camera || previewMode === "off" || poppedOut);
   previewButton.textContent = `Preview: ${previewMode}`;
   if (poppedOut && previewMode !== "off") previewWindow.show(previewMode, video.srcObject);
+  partnerPreview.setMode(camera ? previewMode : "off");
 }
 previewButton.onclick = () => {
   const next: Record<PreviewMode, PreviewMode> = { camera: "hands", hands: "off", off: "camera" };
@@ -227,6 +280,7 @@ showUi.onclick = () => {
   hideUi.focus();
 };
 leave.onclick = () => {
+  partnerPreview.close();
   if (soloMode || puppetId) room.leave();
   dockPreviews();
   puppetId = undefined;
@@ -275,11 +329,15 @@ function tick(now: number) {
     } else if (puppetId) {
       perform(puppetId, hands[0], now);
     }
+    // Tracking and control frames take precedence over the optional video copy.
+    try { previewSource.draw(video, hands, now); } catch { partnerPreview.captureFailed(); }
   }
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
 addEventListener("beforeunload", () => {
+  partnerPreview.close();
   dockPreviews();
   tracker.stop();
 });
+addEventListener("pagehide", () => partnerPreview.close());

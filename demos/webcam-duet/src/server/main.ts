@@ -4,6 +4,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { duetSocket } from "../shared/paths.ts";
 import { isClientMessage, type ServerMessage } from "../shared/protocol.ts";
 import { AuthoritativeRoom } from "./room.ts";
+import { PreviewSignaling } from "./preview-signaling.ts";
 import { productionHandler } from "./stage-files.ts";
 
 const production = process.argv.includes("--production");
@@ -15,12 +16,18 @@ const room = new AuthoritativeRoom();
 const http = createServer(production ? productionHandler() : (_request, response) => {
   response.writeHead(404).end();
 });
-const sockets = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
+const sockets = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024, perMessageDeflate: false });
+const partnerPreviews = process.env.WEBCAM_DUET_PARTNER_PREVIEWS !== "off";
 const maxClients = 64;
 const maxBufferedBytes = 256 * 1024;
 const burst = 120;
 const messagesPerSecond = 90;
 const clients = new Map<WebSocket, { alive: boolean; tokens: number; refillAt: number }>();
+const connectedById = new Map<string, WebSocket>();
+const previews = new PreviewSignaling((id, message) => {
+  const ws = connectedById.get(id);
+  if (ws) respond(ws, message);
+});
 
 http.on("upgrade", (request, socket, head) => {
   const validPath = production ? request.url === duetSocket : request.url === "/ws" || request.url === "/";
@@ -57,15 +64,18 @@ sockets.on("connection", (ws) => {
   const clientId = randomUUID();
   const session = { alive: true, tokens: burst, refillAt: performance.now() };
   clients.set(ws, session);
+  connectedById.set(clientId, ws);
   room.join(clientId);
-  respond(ws, { type: "session.welcome", clientId, scene: room.snapshot() });
+  respond(ws, { type: "session.welcome", clientId, scene: room.snapshot(), partnerPreviews });
   broadcast();
 
   ws.on("error", () => ws.terminate());
   ws.on("pong", () => { session.alive = true; });
   ws.on("close", () => {
     clients.delete(ws);
+    connectedById.delete(clientId);
     room.leave(clientId);
+    previews.setPerformers(room.duetPerformers());
     broadcast();
   });
   ws.on("message", (data, binary) => {
@@ -76,14 +86,19 @@ sockets.on("connection", (ws) => {
     session.tokens--;
     if (binary) return void ws.close(1003, "Text required");
 
+    const encoded = data.toString();
     let message: unknown;
-    try { message = JSON.parse(data.toString()); } catch { message = null; }
+    try { message = JSON.parse(encoded); } catch { message = null; }
     if (!isClientMessage(message)) return respond(ws, { type: "error", message: "Invalid message." });
+    if (Buffer.byteLength(encoded) > 4096 && message.type !== "preview.signal") {
+      return respond(ws, { type: "error", message: "Message too large." });
+    }
 
     switch (message.type) {
       case "puppet.claim":
         if (room.claim(clientId, message.puppetId)) {
           respond(ws, { type: "puppet.claimed", puppetId: message.puppetId });
+          previews.setPerformers(room.duetPerformers());
           broadcast();
         } else {
           respond(ws, { type: "claim.rejected", puppetId: message.puppetId, reason: "That puppet is already performing." });
@@ -92,6 +107,7 @@ sockets.on("connection", (ws) => {
       case "puppets.claim-solo":
         if (room.claimSolo(clientId)) {
           respond(ws, { type: "solo.claimed" });
+          previews.setPerformers(room.duetPerformers());
           broadcast();
         } else {
           respond(ws, { type: "claim.rejected", puppetId: "ember", reason: "Solo mode needs both puppets to be available." });
@@ -102,8 +118,13 @@ sockets.on("connection", (ws) => {
         break;
       case "scene.leave":
         room.release(clientId);
+        previews.setPerformers(room.duetPerformers());
         respond(ws, { type: "scene.left" });
         broadcast();
+        break;
+      case "preview.consent":
+      case "preview.signal":
+        if (partnerPreviews) previews.receive(clientId, message);
         break;
     }
   });
