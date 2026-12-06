@@ -38,7 +38,12 @@ it("requires two distinct puppet owners and sends only to their mutually opted-i
   expect(send).not.toHaveBeenCalled();
   previews.receive("left", signal(pairId, "offer"));
   previews.receive("right", signal(pairId, "answer"));
-  expect(send.mock.calls).toEqual([["right", signal(pairId, "offer")], ["left", signal(pairId, "answer")]]);
+  const combined: PreviewClientMessage = { type: "preview.signal", pairId, signal: { kind: "mode", mode: "all" } };
+  expect(isClientMessage(combined)).toBe(true);
+  previews.receive("left", combined);
+  expect(send.mock.calls).toEqual([
+    ["right", signal(pairId, "offer")], ["left", signal(pairId, "answer")], ["right", combined]
+  ]);
 });
 
 it("revokes both consents on stop and when the partner changes", () => {

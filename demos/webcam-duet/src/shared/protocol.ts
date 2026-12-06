@@ -11,7 +11,7 @@ export interface ControlFrame {
 }
 export interface PuppetState { id: PuppetId; ownerId: string | null; frame: ControlFrame }
 export interface RoomSnapshot { revision: number; audience: number; puppets: Record<PuppetId, PuppetState> }
-export type PreviewMode = "camera" | "hands" | "off";
+export type PreviewMode = "camera" | "hands" | "all" | "off";
 export type PreviewSignal =
   | { kind: "offer" | "answer"; sdp: string }
   | { kind: "mode"; mode: PreviewMode };
@@ -64,7 +64,9 @@ export function isClientMessage(v: unknown): v is ClientMessage {
 function isPreviewSignal(value: unknown): value is PreviewSignal {
   if (!value || typeof value !== "object") return false;
   const signal = value as PreviewSignal;
-  if (signal.kind === "mode") return signal.mode === "camera" || signal.mode === "hands" || signal.mode === "off";
+  if (signal.kind === "mode") {
+    return signal.mode === "camera" || signal.mode === "hands" || signal.mode === "all" || signal.mode === "off";
+  }
   if (signal.kind !== "offer" && signal.kind !== "answer") return false;
   if (typeof signal.sdp !== "string" || signal.sdp.length > 12_000 || !signal.sdp.startsWith("v=0")) return false;
   // A single video media section. Do not negotiate mic, data, or extra tracks.

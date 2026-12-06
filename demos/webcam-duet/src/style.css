@@ -18,7 +18,7 @@
   visibility: hidden;
 }
 
-.preview:not([data-mode="hands"]) > canvas {
+.preview:not([data-mode="hands"]):not([data-mode="all"]) > canvas {
   visibility: hidden;
 }
 

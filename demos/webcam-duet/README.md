@@ -2,8 +2,8 @@
 
 A self-contained two-performer webcam shadow-puppetry demo. It uses an
 authoritative WebSocket room, normalized control frames, MediaPipe Tasks Vision
-in the browser, and a Canvas 2D articulated puppet renderer. Webcam pixels and
-raw landmarks never leave the performer browser.
+in the browser, and a Canvas 2D articulated puppet renderer. Webcam pixels stay
+local unless the performer opts into sharing; raw landmarks are never sent.
 
 ## Run locally
 
@@ -33,11 +33,12 @@ solo mode releases both puppets together.
 Select a puppet, choose **Start camera**, hold one hand in frame, and press
 **Recalibrate** at a comfortable neutral depth. The palm moves and leans the
 body; pinching and spreading your thumb and index finger controls the arms.
-**Preview** cycles through **camera**, **hands**, and **off**. Hands shows
-only the mirrored landmark dots and connecting lines. Previews are local by
-default. The panel is 300 px wide on desktop and up to 220 px on phones.
+**Preview** cycles through **Camera**, **Hands**, **All**, and **Off**. Hands
+shows only the mirrored dots and lines; All overlays them on the mirrored camera
+feed. Previews are local by default. The panel is 300 px wide on desktop and up
+to 220 px on phones.
 
-Use the pop-out icon in the top-right corner of the camera or hands preview
+Use the pop-out icon in the top-right corner of the performer preview
 to open it in a resizable window. Drag it beside the stage or onto another
 monitor. Use **Dock preview** in the pop-out or close it to restore the inline
 preview. Keep the stage tab visible during performance. The pop-out shares the
@@ -46,11 +47,12 @@ camera stream and existing hand tracking, and displays only one preview at a tim
 When both puppet slots are occupied by separate performers, each can opt in
 with **Share preview**. Only the other performer sees your selected mode:
 **Camera** sends a small mirrored feed, **Hands** sends just the rendered
-dots and lines, and **Off** stops your outgoing video while allowing you to
-see theirs. **Stop sharing** or leaving closes the private connection and
-both performers must opt in again. Hide UI only hides the panels on your
-screen. It does not stop an active share. No microphone or raw landmarks go
-over this connection; use your separate Zoom call for voices and music.
+dots and lines, **All** sends both as one video, and **Off** stops your outgoing
+video while allowing you to see theirs. **Stop sharing** or leaving closes the
+private connection and both performers must opt in again. Hide UI only hides
+the panels on your screen. It does not stop an active share. No microphone or
+raw landmarks go over this connection; use your separate Zoom call for voices
+and music.
 
 The preview is a 320×240, up-to-15 fps WebRTC video stream, separate from
 WebSocket motion. Use it only once your friend has claimed the other puppet.

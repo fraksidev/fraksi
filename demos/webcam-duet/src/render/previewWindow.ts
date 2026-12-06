@@ -1,4 +1,5 @@
 import { HandPreview } from "./handPreview";
+import type { PreviewMode } from "../shared/protocol";
 import type { TrackedHand } from "../tracking/handTracker";
 
 const popupStyles = `
@@ -95,12 +96,12 @@ export class PreviewWindow {
     return true;
   }
 
-  show(mode: "camera" | "hands", stream: HTMLVideoElement["srcObject"]) {
+  show(mode: Exclude<PreviewMode, "off">, stream: HTMLVideoElement["srcObject"]) {
     const panel = this.panel;
     if (!panel?.performer || panel.window.closed) return;
     const performer = panel.performer;
-    panel.canvas.hidden = mode !== "hands";
-    performer.video.hidden = mode !== "camera";
+    panel.canvas.hidden = mode === "camera";
+    performer.video.hidden = mode === "hands";
     performer.playButton.hidden = true;
     if (mode === "hands") {
       performer.video.srcObject = null;
