@@ -34,14 +34,30 @@ Select a puppet, choose **Start camera**, hold one hand in frame, and press
 **Recalibrate** at a comfortable neutral depth. The palm moves and leans the
 body; pinching and spreading your thumb and index finger controls the arms.
 **Preview** cycles through **camera**, **hands**, and **off**. Hands shows
-only the mirrored landmark dots and connecting lines. Both previews stay
-local. The panel is 300 px wide on desktop and up to 220 px on phones.
+only the mirrored landmark dots and connecting lines. Previews are local by
+default. The panel is 300 px wide on desktop and up to 220 px on phones.
 
 Use the pop-out icon in the top-right corner of the camera or hands preview
 to open it in a resizable window. Drag it beside the stage or onto another
 monitor. Use **Dock preview** in the pop-out or close it to restore the inline
 preview. Keep the stage tab visible during performance. The pop-out shares the
 camera stream and existing hand tracking, and displays only one preview at a time.
+
+When both puppet slots are occupied by separate performers, each can opt in
+with **Share preview**. Only the other performer sees your selected mode:
+**Camera** sends a small mirrored feed, **Hands** sends just the rendered
+dots and lines, and **Off** stops your outgoing video while allowing you to
+see theirs. **Stop sharing** or leaving closes the private connection and
+both performers must opt in again. Hide UI only hides the panels on your
+screen. It does not stop an active share. No microphone or raw landmarks go
+over this connection; use your separate Zoom call for voices and music.
+
+The preview is a 320×240, up-to-15 fps WebRTC video stream, separate from
+WebSocket motion. Use it only once your friend has claimed the other puppet.
+This first release uses direct connections with STUN, without a TURN relay;
+some network pairs may be unable to connect. Puppet motion continues in
+that case. The server can turn off the feature with
+`WEBCAM_DUET_PARTNER_PREVIEWS=off`.
 
 Either anatomical hand can operate either puppet. Palm lean is calibrated in
 mirrored screen space, so left/right movement does not change with handedness
@@ -82,6 +98,14 @@ npm test
 npm run build
 npm run test:room # while npm run dev is running
 ```
+
+For the optional browser smoke test, install `playwright-core` without saving
+it to the project and use a local Chrome installation. Run Vite on
+127.0.0.1:15191 and a separate room on 127.0.0.1:18899
+(`WEBCAM_DUET_WS_PORT=18899 WEBCAM_DUET_WS_HOST=127.0.0.1 node src/server/main.ts`),
+then run `npm run test:preview`. It uses three isolated browser contexts and
+synthetic camera frames; it does not open a physical camera or need MediaPipe
+model downloads.
 
 ## Run the production build locally
 

@@ -104,26 +104,37 @@ npm run test:network
 ### Implemented
 
 - Canvas 2D stage with two fixed temporary silhouettes, articulated two-link
-  arms with spring-driven target response, optional rods/reveal overlay,
-  fullscreen UI,
-  keyboard input, camera preview, and a mirrored audience preview.
+  arms with spring-driven target response, front/back rods, reveal overlay,
+  fullscreen and restorable hidden UI, backstage wings, and pop-out audience
+  and performer previews.
 - Browser-local MediaPipe hand-landmark integration for up to two hands. The
   mapping layer normalizes palm position, lean, depth, pinch/aperture, and arm
   targets; it includes calibration, One Euro filtering, adaptive static
-  friction, tracking-loss behavior, reversed assignment, and experimental
-  independent-arm mapping.
+  friction, return-home or hold-pose tracking loss, and a pinky head turn.
 - Authoritative JSON-over-WebSocket room on port `8899` with two exclusive
   puppet claims, viewers, atomic two-puppet solo claims, normalized frames,
   timestamp rejection, complete snapshots, release on leave/disconnect, and
   preservation of the last pose.
 - Client-side local prediction/update and an approximately 30 Hz send cap.
-  Camera pixels and raw landmarks are not included in network frames.
+  Camera pixels and raw landmarks are not included in motion frames.
+- Mutually opt-in WebRTC partner previews for the two distinct puppet
+  owners. Camera shares a small mirrored feed, Hands shares only the
+  rendered dots and lines, and Off detaches the sender. No audio or raw
+  landmarks are sent. Views are not available to solo mode or spectators,
+  and a claim change clears consent.
+- Node production serves the stage at `/duet/` and the room at `/duet/ws`.
+  Fly and Cloudflare setup is documented in the demo README.
+
+### Verification
+
+- Unit tests, the production build, and the local room smoke test passed.
+- An isolated Chrome test used synthetic inputs to check actual silent remote
+  video, Camera/Hands/Off, viewer exclusion, continued motion, and handoff.
 
 ### Implemented in code but not exercised in this inspection
 
-- Browser UI and rendering, physical webcam permission/capture, MediaPipe GPU
-  inference, two-hand solo performance, keyboard performance, tracking loss,
-  fullscreen, reveal controls, and audience preview.
+- Physical webcam and cross-network WebRTC performance, two-hand solo
+  performance, and live pop-out behavior still need hands-on checks.
 - MediaPipe WASM/model and Google Fonts are loaded from external CDNs. Camera
   use requires a secure browser context (`localhost` or HTTPS); LAN HTTP alone
   is insufficient for normal camera permission behavior.
@@ -131,14 +142,16 @@ npm run test:network
 ### Known limitations
 
 - One in-memory room with two hard-coded puppets and temporary programmatic
-  artwork; no persistence, authentication, TLS/WSS deployment, named rooms,
+  artwork; no persistence, authentication, named rooms,
   reconnect identity, protocol versioning, or recording/export.
+- The experimental video connection uses STUN without a TURN relay. Some
+  network pairs will not connect; puppet motion works independently.
 - Despite the README heading “Camera and recording,” the code only hides UI for
   a clean view; it does not record a performance.
 - The two applications duplicate room/protocol concepts rather than sharing a
   package. The webcam demo intentionally began self-contained.
-- The renderer and main client are compact and difficult to evolve safely;
-  browser/device coverage is not automated.
+- Browser coverage uses a synthetic camera fixture; it is not a latency or
+  device compatibility benchmark.
 
 ### Run and check
 

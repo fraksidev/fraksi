@@ -45,6 +45,45 @@
   background: #39231c;
 }
 
+.partner-preview {
+  position: absolute;
+  z-index: 4;
+  top: 64px;
+  right: 20px;
+  width: min(232px, 42vw);
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid #f7deb852;
+  background: #170d0b;
+  box-shadow: 0 12px 35px #0006;
+}
+
+.partner-preview video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+.partner-preview video[hidden], .ui-hidden .partner-preview {
+  display: none;
+}
+
+.partner-label {
+  position: absolute;
+  left: 8px;
+  top: 7px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #1b0f0bde;
+  font-size: 11px;
+}
+
+.partner-status {
+  margin: 0;
+  padding: 34px 10px 12px;
+  font-size: 12px;
+}
+
 .preview-popout:focus-visible {
   outline: 2px solid #f9e9cd;
   outline-offset: 1px;

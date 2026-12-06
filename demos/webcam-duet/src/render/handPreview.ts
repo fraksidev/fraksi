@@ -22,43 +22,50 @@ export class HandPreview {
       this.canvas.width = width;
       this.canvas.height = height;
     }
-    const c = this.ctx;
-    c.clearRect(0, 0, width, height);
-    if (videoWidth <= 0 || videoHeight <= 0) return;
+    this.ctx.clearRect(0, 0, width, height);
+    paintHandPreview(this.ctx, hands, videoWidth, videoHeight, width, height, density);
+  }
+}
 
-    // Match the mirrored video preview's object-fit: cover framing.
-    const scale = Math.max(width / videoWidth, height / videoHeight);
-    const imageWidth = videoWidth * scale;
-    const imageHeight = videoHeight * scale;
-    const left = (width - imageWidth) / 2;
-    const top = (height - imageHeight) / 2;
-    c.lineCap = "round";
-    c.lineWidth = 1.5 * density;
+/** The drawable is shared by inline, pop-out, and the optional silent preview. */
+export function paintHandPreview(
+  c: CanvasRenderingContext2D, hands: readonly TrackedHand[],
+  videoWidth: number, videoHeight: number, width: number, height: number, density = 1
+) {
+  if (videoWidth <= 0 || videoHeight <= 0) return;
 
-    for (const hand of hands) {
-      const points = hand.landmarks.map(({ x, y }) =>
-        Number.isFinite(x) && Number.isFinite(y)
-          ? { x: left + (1 - x) * imageWidth, y: top + y * imageHeight }
-          : undefined);
-      const color = hand.handedness.toLowerCase() === "left" ? "#f4ab75" : "#8ed7c2";
-      c.strokeStyle = color;
-      c.fillStyle = color;
-      c.beginPath();
-      for (const { start, end } of HandLandmarker.HAND_CONNECTIONS) {
-        const from = points[start];
-        const to = points[end];
-        if (!from || !to) continue;
-        c.moveTo(from.x, from.y);
-        c.lineTo(to.x, to.y);
-      }
-      c.stroke();
+  // Match the mirrored video preview's object-fit: cover framing.
+  const scale = Math.max(width / videoWidth, height / videoHeight);
+  const imageWidth = videoWidth * scale;
+  const imageHeight = videoHeight * scale;
+  const left = (width - imageWidth) / 2;
+  const top = (height - imageHeight) / 2;
+  c.lineCap = "round";
+  c.lineWidth = 1.5 * density;
 
-      points.forEach((point, index) => {
-        if (!point) return;
-        c.beginPath();
-        c.arc(point.x, point.y, (fingertips.has(index) ? 3.5 : 2.3) * density, 0, Math.PI * 2);
-        c.fill();
-      });
+  for (const hand of hands) {
+    const points = hand.landmarks.map(({ x, y }) =>
+      Number.isFinite(x) && Number.isFinite(y)
+        ? { x: left + (1 - x) * imageWidth, y: top + y * imageHeight }
+        : undefined);
+    const color = hand.handedness.toLowerCase() === "left" ? "#f4ab75" : "#8ed7c2";
+    c.strokeStyle = color;
+    c.fillStyle = color;
+    c.beginPath();
+    for (const { start, end } of HandLandmarker.HAND_CONNECTIONS) {
+      const from = points[start];
+      const to = points[end];
+      if (!from || !to) continue;
+      c.moveTo(from.x, from.y);
+      c.lineTo(to.x, to.y);
     }
+    c.stroke();
+
+    points.forEach((point, index) => {
+      if (!point) return;
+      c.beginPath();
+      c.arc(point.x, point.y, (fingertips.has(index) ? 3.5 : 2.3) * density, 0, Math.PI * 2);
+      c.fill();
+    });
   }
 }
