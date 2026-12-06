@@ -62,6 +62,10 @@ it("reuses one window and detaches its video in hands mode or on dock", () => {
   expect(video.srcObject).toBe(stream);
   expect(video.hidden).toBe(false);
   expect(canvas.hidden).toBe(true);
+  preview.show("all", stream);
+  expect(video.srcObject).toBe(stream);
+  expect(video.hidden).toBe(false);
+  expect(canvas.hidden).toBe(false);
   preview.show("hands", stream);
   expect(video.srcObject).toBeNull();
   expect(video.hidden).toBe(true);

@@ -122,6 +122,9 @@ npm run test:network
   rendered dots and lines, and Off detaches the sender. No audio or raw
   landmarks are sent. Views are not available to solo mode or spectators,
   and a claim change clears consent.
+- **Preview: All** overlays hand lines and dots on the
+  mirrored camera in the docked view and pop-out. When sharing is enabled,
+  the partner receives the same composite as one silent video stream.
 - Node production serves the stage at `/duet/` and the room at `/duet/ws`.
   Fly and Cloudflare setup is documented in the demo README.
 
@@ -129,7 +132,8 @@ npm run test:network
 
 - Unit tests, the production build, and the local room smoke test passed.
 - An isolated Chrome test used synthetic inputs to check actual silent remote
-  video, Camera/Hands/Off, viewer exclusion, continued motion, and handoff.
+  video, Camera/Hands/All/Off, viewer exclusion, continued motion, and handoff.
+  It also checked the composited pixels in the docked view and pop-out.
 
 ### Implemented in code but not exercised in this inspection
 

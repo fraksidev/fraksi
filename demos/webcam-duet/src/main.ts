@@ -248,12 +248,12 @@ function updatePreview() {
   const poppedOut = previewWindow.isOpen;
   preview.dataset.mode = previewMode;
   preview.classList.toggle("hidden", !camera || previewMode === "off" || poppedOut);
-  previewButton.textContent = `Preview: ${previewMode}`;
+  previewButton.textContent = previewMode === "all" ? "Preview: All" : `Preview: ${previewMode}`;
   if (poppedOut && previewMode !== "off") previewWindow.show(previewMode, video.srcObject);
   partnerPreview.setMode(camera ? previewMode : "off");
 }
 previewButton.onclick = () => {
-  const next: Record<PreviewMode, PreviewMode> = { camera: "hands", hands: "off", off: "camera" };
+  const next: Record<PreviewMode, PreviewMode> = { camera: "hands", hands: "all", all: "off", off: "camera" };
   previewMode = next[previewMode];
   if (previewMode === "off" && previewWindow.isOpen) previewWindow.dock();
   else updatePreview();
@@ -319,15 +319,15 @@ function tick(now: number) {
   audienceWindow.checkClosed();
   if (room.clientId && camera && (soloMode || puppetId)) {
     hands = tracker.detect(video, now);
-    if (previewMode === "hands") {
-      if (previewWindow.isOpen) previewWindow.drawHands(hands, video.videoWidth, video.videoHeight);
-      else handPreview.draw(hands, video.videoWidth, video.videoHeight);
-    }
     if (soloMode) {
       perform("ember", handFor("Left"), now);
       perform("tide", handFor("Right"), now);
     } else if (puppetId) {
       perform(puppetId, hands[0], now);
+    }
+    if (previewMode === "hands" || previewMode === "all") {
+      if (previewWindow.isOpen) previewWindow.drawHands(hands, video.videoWidth, video.videoHeight);
+      else handPreview.draw(hands, video.videoWidth, video.videoHeight);
     }
     // Tracking and control frames take precedence over the optional video copy.
     try { previewSource.draw(video, hands, now); } catch { partnerPreview.captureFailed(); }

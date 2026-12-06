@@ -39,9 +39,7 @@ export class PartnerPreviewSource {
     c.fillStyle = background;
     c.fillRect(0, 0, width, height);
     const { videoWidth, videoHeight } = video;
-    if (this.mode === "hands") {
-      paintHandPreview(c, hands, videoWidth, videoHeight, width, height);
-    } else if (video.readyState >= 2 && videoWidth && videoHeight) {
+    if (this.mode !== "hands" && video.readyState >= 2 && videoWidth > 0 && videoHeight > 0) {
       const scale = Math.max(width / videoWidth, height / videoHeight);
       const w = videoWidth * scale, h = videoHeight * scale;
       c.save();
@@ -49,6 +47,9 @@ export class PartnerPreviewSource {
       c.scale(-1, 1);
       c.drawImage(video, (width - w) / 2, (height - h) / 2, w, h);
       c.restore();
+    }
+    if (this.mode !== "camera") {
+      paintHandPreview(c, hands, videoWidth, videoHeight, width, height);
     }
   }
 
